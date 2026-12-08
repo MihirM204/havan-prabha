@@ -7,9 +7,10 @@ The shop for Havan Prabha, a brand of Mika Enterprises Private Limited.
 - `public/index.html` is the whole website: every page, the bag, checkout, sign in, your orders, the shop team page (`/#admin`) and the setup check (`/#setup`).
 - `public/vendor/supabase.js` is the sign in and database library the page uses. Do not edit it.
 - `api/` holds the small server functions Vercel runs: creating an order, confirming a Razorpay payment, the optional Razorpay webhook, and the setup check.
+- `middleware.js` is the development lock. It must stay at the top level, next to `package.json`.
 - `supabase-setup.sql` creates the database tables. Run it once in Supabase > SQL Editor. It is safe to run again.
 
-Upload everything in this folder to the top level of the GitHub repository, so that `api`, `public`, `package.json` and `vercel.json` sit at the top.
+Upload everything in this folder to the top level of the GitHub repository, so that `api`, `public`, `middleware.js`, `package.json` and `vercel.json` sit at the top.
 
 ## Settings (Vercel > Project > Settings > Environment Variables)
 
@@ -21,6 +22,7 @@ Upload everything in this folder to the top level of the GitHub repository, so t
 | `RAZORPAY_KEY_ID` | Razorpay key id. `rzp_test_...` while testing, `rzp_live_...` once approved. |
 | `RAZORPAY_KEY_SECRET` | The key secret that came with that key id. |
 | `RAZORPAY_WEBHOOK_SECRET` | Optional. The secret you type when adding the webhook `https://havanprabha.com/api/razorpay-webhook` in Razorpay. |
+| `SITE_USERNAME` and `SITE_PASSWORD` | Optional. While both are set, the whole site asks for this username and password (see `middleware.js`). Delete them to open the site to everyone. |
 | `PHONE_SIGN_IN` | Optional. Set to `on` once an SMS provider is connected in Supabase, to sign in with a mobile OTP instead of an email code. |
 
 After changing any of these, redeploy (Vercel > Deployments > the latest one > Redeploy).

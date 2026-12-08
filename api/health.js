@@ -13,9 +13,25 @@ export async function GET() {
     ? 'SUPABASE_URL should look like https://abcdefgh.supabase.co. Copy the Project URL from Supabase again, then redeploy.'
     : 'SUPABASE_URL is missing in Vercel. Add the Project URL from Supabase, then redeploy.');
   const pubOk = pub.startsWith('sb_publishable_') || pub.startsWith('eyJ');
-  add('Supabase publishable key', pubOk, pubOk ? 'Set.' : pub.startsWith('sb_secret_')
-    ? 'This is the secret key. SUPABASE_PUBLISHABLE_KEY needs the Publishable key (starts with sb_publishable_).'
-    : 'SUPABASE_PUBLISHABLE_KEY is missing or not a publishable key (starts with sb_publishable_). Add it in Vercel, then redeploy.');
+  if (!pubOk) {
+    add('Supabase publishable key', false, pub.startsWith('sb_secret_')
+      ? 'This is the secret key. SUPABASE_PUBLISHABLE_KEY needs the Publishable key (starts with sb_publishable_).'
+      : 'SUPABASE_PUBLISHABLE_KEY is missing or not a publishable key (starts with sb_publishable_). Add it in Vercel, then redeploy.');
+  } else if (urlOk) {
+    // Ask Supabase itself whether it accepts this key for this project.
+    let status = 0, said = '';
+    try {
+      const r = await fetch(`${url}/auth/v1/settings`, { headers: { apikey: pub }, signal: AbortSignal.timeout(12000) });
+      status = r.status;
+      if (!r.ok) said = String((await r.json().catch(() => ({})))?.message || '').slice(0, 120);
+    } catch { /* not reachable */ }
+    if (status === 200) add('Supabase publishable key', true, 'Accepted by Supabase.');
+    else if (status === 401 || status === 403) {
+      add('Supabase publishable key', false, `Supabase did not accept this key for this project${said ? ` ("${said}")` : ''}. The key in Vercel ends in "${pub.slice(-4)}". In Supabase > Project Settings > API Keys, check the Publishable key ends the same way; if not, copy it with the copy button, paste it in Vercel as SUPABASE_PUBLISHABLE_KEY and redeploy. If it does match, create a new publishable key there and use that one.`);
+    } else add('Supabase publishable key', false, status ? `Supabase answered with error ${status} when checking this key.` : 'Could not reach Supabase to check this key. Check that the project is not paused.');
+  } else {
+    add('Supabase publishable key', false, 'Cannot be checked until the project address is set.');
+  }
 
   // 1. Supabase secret key present and of the right kind.
   const key = secretKey();
@@ -65,5 +81,10 @@ export async function GET() {
   add('Razorpay webhook (optional)', Boolean(env('RAZORPAY_WEBHOOK_SECRET')),
     env('RAZORPAY_WEBHOOK_SECRET') ? 'Secret is set.' : 'Not set. Payments still work; the webhook is only a backup.');
 
-  return json({ ok: checks.slice(0, -1).every(c => c.ok), paymentMode: paymentMode(), checks });
+  const locked = Boolean(env('SITE_USERNAME') && env('SITE_PASSWORD'));
+  add('Password lock (optional)', locked, locked
+    ? 'On. Visitors must enter the username and password. Delete SITE_USERNAME and SITE_PASSWORD in Vercel and redeploy to open the site.'
+    : 'Off. Anyone can open the site. Add SITE_USERNAME and SITE_PASSWORD in Vercel and redeploy to lock it.');
+
+  return json({ ok: checks.filter(c => !/optional/.test(c.name)).every(c => c.ok), paymentMode: paymentMode(), checks });
 }

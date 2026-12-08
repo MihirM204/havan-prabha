@@ -571,10 +571,16 @@ async function loadAdmin(){const box=document.getElementById('adOrders');if(!box
 async function loadSetup(){const box=document.getElementById('setupOut');if(!box)return;const rows=[];const add=(name,ok,detail)=>rows.push({name,ok,detail});
  if(!window.supabase)add('Website files',false,'The file public/vendor/supabase.js did not load. Upload the whole public folder again.');
  else if(!sb)add('Supabase project',false,'SUPABASE_URL and SUPABASE_PUBLISHABLE_KEY are not both set in Vercel. Add them, then redeploy.');
- else{const {data,error}=await sb.from('products').select('id').limit(1);add('Website can read the shop database',!error&&!!data,error?'Run supabase-setup.sql in Supabase > SQL Editor.':'Products are readable.');
-  try{const s=await (await fetch(SB_URL+'/auth/v1/settings',{headers:{apikey:SB_KEY}})).json();const x=s.external||{};add('Sign in with Google',!!x.google,x.google?'Switched on.':'Not switched on. Supabase > Authentication > Sign In / Providers > Google.');add('Sign in with an email code',!!x.email,x.email?'Switched on.':'Not switched on. Supabase > Authentication > Sign In / Providers > Email.');add('Sign in with mobile OTP (optional)',!!x.phone,x.phone?(cfg.phoneSignIn?'Switched on and in use.':'Switched on in Supabase. Set PHONE_SIGN_IN to on in Vercel to use it.'):'Not switched on. The site uses email codes instead.')}catch(e){add('Sign in service',false,'Could not reach Supabase from this browser.')}}
+ else{let keyBad=false;
+  try{const r=await fetch(SB_URL+'/auth/v1/settings',{headers:{apikey:SB_KEY}});const s=await r.json().catch(()=>({}));
+   if(r.status===401||r.status===403)keyBad=true;
+   else if(!r.ok||!s.external)add('Sign in service',false,`Supabase answered with error ${r.status}${s.message?': '+s.message:''}.`);
+   else{const x=s.external;add('Sign in with Google',!!x.google,x.google?'Switched on.':'Not switched on. Supabase > Authentication > Sign In / Providers > Google.');add('Sign in with an email code',!!x.email,x.email?'Switched on.':'Not switched on. Supabase > Authentication > Sign In / Providers > Email.');add('Sign in with mobile OTP (optional)',!!x.phone,x.phone?(cfg.phoneSignIn?'Switched on and in use.':'Switched on in Supabase. Set PHONE_SIGN_IN to on in Vercel to use it.'):'Not switched on. The site uses email codes instead.')}}
+  catch(e){add('Sign in service',false,'Could not reach Supabase from this browser. Check your connection, or that the project is not paused.')}
+  if(keyBad)add('Website can reach Supabase',false,'Supabase does not accept the publishable key, so sign in and prices cannot load. See the "Supabase publishable key" line below for the fix.');
+  else{const {data,error}=await sb.from('products').select('id').limit(1);add('Website can read the shop database',!error&&!!data,!error?'Products are readable.':/does not exist|schema cache|PGRST205|42P01/.test((error.code||'')+' '+(error.message||''))?'The tables are missing. Run supabase-setup.sql in Supabase > SQL Editor.':/permission denied|42501/.test((error.code||'')+' '+(error.message||''))?'The tables exist but the website is not allowed to read them. Run supabase-setup.sql again in Supabase > SQL Editor.':`Supabase answered: ${error.message||'unknown error'}${error.code?' ('+error.code+')':''}.`)}}
  try{const r=await fetch('/api/health');const h=await r.json();(h.checks||[]).forEach(c=>add(c.name,c.ok,c.detail))}catch(e){add('Server functions',false,'The /api functions are not answering. In Vercel, check that the api folder was uploaded and the latest deployment succeeded.')}
- if(!box.isConnected)return;box.innerHTML=rows.map(r=>`<div class="order"><div class="top"><span>${esc(r.name)}</span><span class="st" style="color:${r.ok?'#1a8a4a':/optional/.test(r.name)?'var(--ink2)':'#d23b2a'}">${r.ok?'Ready':/optional/.test(r.name)?'Not set':'Needs attention'}</span></div><div class="hint">${esc(r.detail)}</div></div>`).join('')}
+ if(!box.isConnected)return;box.innerHTML=rows.map(r=>`<div class="order"><div class="top"><span>${esc(r.name)}</span><span class="st" style="color:${r.ok?'#1a8a4a':/optional/.test(r.name)?'var(--ink2)':'#d23b2a'}">${/lock/.test(r.name)?(r.ok?'On':'Off'):r.ok?'Ready':/optional/.test(r.name)?'Not set':'Needs attention'}</span></div><div class="hint">${esc(r.detail)}</div></div>`).join('')}
 
 function route(){
  const h=cur();let html,key=h;
@@ -655,7 +661,7 @@ const noAuth=()=>{if(sb||authReady)return;authReady=true;adminKnown=true;if(['ac
  if(oops){flag.del('hp-signing');history.replaceState(null,'',location.pathname+location.hash);setTimeout(()=>toast('Sign in did not complete. Please try again.'),300)}
  fetch('/api/config').then(r=>r.ok?r.json():null).then(c=>{if(!c||!('paymentMode' in c))return noAuth();const changed=JSON.stringify(c)!==JSON.stringify(cfg),moved=sb&&(c.supabaseUrl!==SB_URL||c.supabaseKey!==SB_KEY);cfg=c;put('hp-cfg',c);
   if(moved){try{localStorage.removeItem('hp-cat')}catch(e){}return location.reload()}
-  modeNote();if(!connect()&&!sb)noAuth();if(changed&&['checkout','signin','account'].includes(cur())&&![...app.querySelectorAll('input')].some(i=>i.value))route()}).catch(noAuth);
+  modeNote();const fresh=connect();if(!fresh&&!sb)noAuth();if(fresh&&cur()==='setup')route();if(changed&&['checkout','signin','account'].includes(cur())&&![...app.querySelectorAll('input')].some(i=>i.value))route()}).catch(noAuth);
 }
 }
 </script>
